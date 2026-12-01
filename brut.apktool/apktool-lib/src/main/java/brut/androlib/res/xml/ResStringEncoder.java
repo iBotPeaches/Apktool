@@ -371,6 +371,10 @@ public final class ResStringEncoder {
         int i = 0;
         int count = 0;
         for (int j : sequential) {
+            if (j == len - 1) {
+                // A lone trailing '%' has no conversion to number. Leave it as-is.
+                break;
+            }
             out.append(str, i, ++j).append(++count).append('$');
             i = j;
         }
@@ -395,10 +399,12 @@ public final class ResStringEncoder {
         while ((i = str.indexOf('%', j)) != -1) {
             j = i + 1;
             if (j == len) {
+                // A lone trailing '%' is an (invalid) sequential specifier. It must still be
+                // counted, so that strings like "foo %d bar %" are marked formatted="false".
                 if (sequentialCount == sequential.length) {
                     sequential = Arrays.copyOf(sequential, sequential.length + 4);
                 }
-                sequential[sequentialCount++] = i - 1;
+                sequential[sequentialCount++] = i;
                 break;
             }
 
