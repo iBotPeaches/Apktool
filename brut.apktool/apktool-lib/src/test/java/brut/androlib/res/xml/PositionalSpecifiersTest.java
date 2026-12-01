@@ -58,6 +58,25 @@ public class PositionalSpecifiersTest extends BaseTest {
         assertEquals(" %1$s, %2$s and %3$d other and %4$d.", normalize(" %1$s, %2$s and %3$d other and %4$d."));
     }
 
+    @Test
+    public void trailingPercentIsNotNumberedTest() {
+        assertEquals("%1$d%", normalize("%d%"));
+        assertEquals("%1$d files, 50%", normalize("%1$d files, 50%"));
+        assertEquals("100%", normalize("100%"));
+    }
+
+    @Test
+    public void trailingPercentWithTwoSpecifiersTest() {
+        assertEquals("%1$s, %2$s, 50%", normalize("%s, %s, 50%"));
+    }
+
+    @Test
+    public void trailingPercentIsCountedAsSpecifierTest() {
+        int[][] specs = ResStringEncoder.findFormatSpecifiers("foo %d bar %");
+        assertArrayEquals(new int[] { 4, 11 }, specs[0]);
+        assertEquals(0, specs[1].length);
+    }
+
     private String normalize(String value) {
         return ResStringEncoder.normalizeFormatSpecifiers(value);
     }
