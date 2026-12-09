@@ -409,7 +409,9 @@ public final class ResStringEncoder {
             }
 
             char ch = str.charAt(j++);
-            if (ch == '%') {
+            // "%%" (a literal '%') and "%n" (a line separator) don't consume an argument.
+            // aapt2's VerifyJavaStringFormat skips both as well.
+            if (ch == '%' || ch == 'n') {
                 continue;
             }
             if (ch >= '0' && ch <= '9' && j < len) {
