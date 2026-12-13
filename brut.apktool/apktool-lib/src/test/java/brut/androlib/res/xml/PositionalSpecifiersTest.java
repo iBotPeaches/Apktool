@@ -77,6 +77,20 @@ public class PositionalSpecifiersTest extends BaseTest {
         assertEquals(0, specs[1].length);
     }
 
+    @Test
+    public void lineSeparatorIsNotNumberedTest() {
+        assertEquals("%1$d item%nfor %2$s", normalize("%d item%nfor %s"));
+        assertEquals("%1$d%%%n%2$s", normalize("%d%%%n%s"));
+        assertEquals("Total: %d%n", normalize("Total: %d%n"));
+    }
+
+    @Test
+    public void lineSeparatorIsNotCountedAsSpecifierTest() {
+        int[][] specs = ResStringEncoder.findFormatSpecifiers("%d%n%s");
+        assertArrayEquals(new int[] { 0, 4 }, specs[0]);
+        assertEquals(0, specs[1].length);
+    }
+
     private String normalize(String value) {
         return ResStringEncoder.normalizeFormatSpecifiers(value);
     }
