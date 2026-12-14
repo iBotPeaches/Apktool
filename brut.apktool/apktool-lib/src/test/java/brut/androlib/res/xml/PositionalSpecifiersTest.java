@@ -91,6 +91,20 @@ public class PositionalSpecifiersTest extends BaseTest {
         assertEquals(0, specs[1].length);
     }
 
+    @Test
+    public void relativeIndexIsNotNumberedTest() {
+        assertEquals("%1$s %<s %2$s", normalize("%s %<s %s"));
+        assertEquals("%1$d of %2$d (%<d left)", normalize("%d of %d (%<d left)"));
+        assertEquals("%1$s %<s", normalize("%s %<s"));
+    }
+
+    @Test
+    public void relativeIndexIsCountedAsSpecifierTest() {
+        int[][] specs = ResStringEncoder.findFormatSpecifiers("%s %<s");
+        assertArrayEquals(new int[] { 0, 3 }, specs[0]);
+        assertEquals(0, specs[1].length);
+    }
+
     private String normalize(String value) {
         return ResStringEncoder.normalizeFormatSpecifiers(value);
     }

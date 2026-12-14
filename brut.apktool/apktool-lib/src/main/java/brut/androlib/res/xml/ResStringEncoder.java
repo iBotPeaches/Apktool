@@ -375,6 +375,11 @@ public final class ResStringEncoder {
                 // A lone trailing '%' has no conversion to number. Leave it as-is.
                 break;
             }
+            if (str.charAt(j + 1) == '<') {
+                // "%<s" reuses the previous argument and doesn't take one of its own.
+                // Leave it as-is, so the following specifiers keep their numbers.
+                continue;
+            }
             out.append(str, i, ++j).append(++count).append('$');
             i = j;
         }
