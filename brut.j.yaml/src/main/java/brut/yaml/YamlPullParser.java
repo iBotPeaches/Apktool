@@ -73,7 +73,10 @@ public class YamlPullParser implements Closeable {
             for (int i = 0; i < end; i++) {
                 char ch = line.charAt(i);
                 if (quote != 0) {
-                    if (ch == quote) {
+                    if (quote == '"' && ch == '\\') {
+                        // Skip the escaped character, it can't close the string.
+                        i++;
+                    } else if (ch == quote) {
                         quote = 0;
                     }
                 } else if (ch == '"' || ch == '\'') {
@@ -181,7 +184,10 @@ public class YamlPullParser implements Closeable {
                 for (int i = 0; i < end; i++) {
                     char ch = line.charAt(i);
                     if (quote != 0) {
-                        if (ch == quote) {
+                        if (quote == '"' && ch == '\\') {
+                            // Skip the escaped character, it can't close the string.
+                            i++;
+                        } else if (ch == quote) {
                             quote = 0;
                         }
                     } else if (ch == '"' || ch == '\'') {

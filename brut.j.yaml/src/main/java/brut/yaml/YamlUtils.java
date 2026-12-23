@@ -30,10 +30,11 @@ public final class YamlUtils {
         if (len == 0) {
             return "''";
         }
-        // If the string starts with a quote or has leading/trailing whitespace, it must be quoted.
+        // If the string starts with a quote or a comment indicator, has leading/trailing whitespace,
+        // or would read as null, it must be quoted.
         char ch = str.charAt(0);
-        char quote = (ch == '\'' || ch == '"' || Character.isWhitespace(ch)
-            || (len > 1 && Character.isWhitespace(str.charAt(len - 1)))) ? '\'' : 0;
+        char quote = (ch == '\'' || ch == '"' || ch == '#' || Character.isWhitespace(ch)
+            || (len > 1 && Character.isWhitespace(str.charAt(len - 1))) || str.equals("null")) ? '\'' : 0;
         // Scan for characters that force double-quoting.
         for (int i = 0; i < len; i++) {
             ch = str.charAt(i);
@@ -41,6 +42,12 @@ public final class YamlUtils {
             if (ch == '\u00A0' || ch == '\u2028' || ch == '\u2029') {
                 quote = '"';
                 break;
+            }
+            // A colon followed by whitespace (or at the end) would end a mapping key,
+            // and a hash preceded by whitespace would start a comment, so the string must be quoted.
+            if (quote == 0 && ((ch == ':' && (i == len - 1 || Character.isWhitespace(str.charAt(i + 1))))
+                    || (ch == '#' && i > 0 && Character.isWhitespace(str.charAt(i - 1))))) {
+                quote = '\'';
             }
             if (TextUtils.isPrintableChar(ch)) {
                 continue;
