@@ -161,7 +161,9 @@ public final class ResStringEncoder {
         appendEscapedString(out, str, 0, len, attrType, false);
 
         // Raw strings might get encoded as typed values in edge cases. We skip this if the string has been quoted.
-        if (out.length() > 0 && out.charAt(0) != '"' && isAmbiguousString(out, attrType)) {
+        // Note: aapt2 ignores leading and trailing spaces when it looks for a typed value.
+        String trimmed = out.toString().trim();
+        if (!trimmed.isEmpty() && trimmed.charAt(0) != '"' && isAmbiguousString(trimmed, attrType)) {
             out.insert(0, '\\');
         }
 

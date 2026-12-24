@@ -34,6 +34,15 @@ public class EscapeXmlValueTest extends BaseTest {
         assertEquals("", escape("\u0000"));
     }
 
+    @Test
+    public void escapeAttributeValueWithSpacesTest() {
+        assertEquals("\\ 123", ResStringEncoder.encodeAttributeValue(" 123"));
+        assertEquals("\\123 ", ResStringEncoder.encodeAttributeValue("123 "));
+        assertEquals("\\ @string/foo", ResStringEncoder.encodeAttributeValue(" @string/foo"));
+        assertEquals(" foo", ResStringEncoder.encodeAttributeValue(" foo"));
+        assertEquals(" ", ResStringEncoder.encodeAttributeValue(" "));
+    }
+
     private static String escape(String value) {
         return ResStringEncoder.encodeTextValue(value);
     }
