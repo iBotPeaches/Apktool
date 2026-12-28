@@ -161,9 +161,7 @@ public final class ResStringEncoder {
         appendEscapedString(out, str, 0, len, attrType, false);
 
         // Raw strings might get encoded as typed values in edge cases. We skip this if the string has been quoted.
-        // Note: aapt2 ignores leading and trailing spaces when it looks for a typed value.
-        String trimmed = out.toString().trim();
-        if (!trimmed.isEmpty() && trimmed.charAt(0) != '"' && isAmbiguousString(trimmed, attrType)) {
+        if (out.length() > 0 && out.charAt(0) != '"' && isAmbiguousString(out, attrType)) {
             out.insert(0, '\\');
         }
 
@@ -249,23 +247,37 @@ public final class ResStringEncoder {
     }
 
     private static boolean isAmbiguousString(CharSequence text, int attrType) {
-        int len = text.length();
-        char ch = text.charAt(0);
+        // Note: aapt2 ignores leading and trailing spaces when it looks for a typed value.
+        int start = 0;
+        int end = text.length();
+        while (start < end && text.charAt(start) == ' ') {
+            start++;
+        }
+        while (end > start && text.charAt(end - 1) == ' ') {
+            end--;
+        }
+        if (start == end) {
+            return false;
+        }
+
+        int len = end - start;
+        char ch = text.charAt(start);
 
         // Check for a reference.
         // Note: We don't check attribute type here because a reference is valid for any type.
         if (ch == '@') {
             if (len == 5) {
-                if (text.charAt(1) == 'n' && text.charAt(2) == 'u' && text.charAt(3) == 'l' && text.charAt(4) == 'l') {
+                if (text.charAt(start + 1) == 'n' && text.charAt(start + 2) == 'u' && text.charAt(start + 3) == 'l'
+                        && text.charAt(start + 4) == 'l') {
                     return true;
                 }
             } else if (len == 6) {
-                if (text.charAt(1) == 'e' && text.charAt(2) == 'm' && text.charAt(3) == 'p' && text.charAt(4) == 't'
-                        && text.charAt(5) == 'y') {
+                if (text.charAt(start + 1) == 'e' && text.charAt(start + 2) == 'm' && text.charAt(start + 3) == 'p'
+                        && text.charAt(start + 4) == 't' && text.charAt(start + 5) == 'y') {
                     return true;
                 }
             }
-            for (int i = 1; i < len; i++) {
+            for (int i = start + 1; i < end; i++) {
                 if (text.charAt(i) == '/') {
                     return true;
                 }
@@ -286,7 +298,7 @@ public final class ResStringEncoder {
         if (ch == '#') {
             if ((attrType & ResAttribute.ATTR_TYPE_COLOR) != 0) {
                 try {
-                    TextUtils.parseColor(text, 0, len);
+                    TextUtils.parseColor(text, start, end);
                     return true;
                 } catch (NumberFormatException ignored) {
                 }
@@ -297,7 +309,7 @@ public final class ResStringEncoder {
         // Check for an integer.
         if ((attrType & ResAttribute.ATTR_TYPE_INTEGER) != 0) {
             try {
-                TextUtils.parseInt(text, 0, len);
+                TextUtils.parseInt(text, start, end);
                 return true;
             } catch (NumberFormatException ignored) {
             }
@@ -310,20 +322,20 @@ public final class ResStringEncoder {
         if (checkFloat || checkDimen || checkFraction) {
             int suffixLen = 0;
             if (checkDimen) {
-                String suffix = TextUtils.matchSuffix(text, "px", "dp", "dip", "sp", "pt", "in", "mm");
+                String suffix = TextUtils.matchSuffix(text, start, end, "px", "dp", "dip", "sp", "pt", "in", "mm");
                 if (suffix != null) {
                     suffixLen = suffix.length();
                 }
             }
             if (checkFraction && suffixLen == 0) {
-                String suffix = TextUtils.matchSuffix(text, "%", "%p");
+                String suffix = TextUtils.matchSuffix(text, start, end, "%", "%p");
                 if (suffix != null) {
                     suffixLen = suffix.length();
                 }
             }
             if ((checkFloat && suffixLen == 0) || suffixLen > 0) {
                 try {
-                    TextUtils.parseFloat(text, 0, len - suffixLen);
+                    TextUtils.parseFloat(text, start, end - suffixLen);
                     return true;
                 } catch (NumberFormatException ignored) {
                 }
