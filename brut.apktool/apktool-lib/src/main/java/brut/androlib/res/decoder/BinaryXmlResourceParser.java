@@ -414,7 +414,7 @@ public class BinaryXmlResourceParser implements XmlPullParser {
         // Use the raw value if preserved (rare for modern apps).
         if (mHasRawValues && !mIgnoreRawValues) {
             String rawValue = mStringPool.getString(attr.rawValue);
-            if (rawValue != null) {
+            if (rawValue != null && (attr.valueType == ResValue.TYPE_STRING || !rawValue.isEmpty())) {
                 return rawValue;
             }
         }
@@ -778,9 +778,12 @@ public class BinaryXmlResourceParser implements XmlPullParser {
                         }
 
                         // Check if the app preserved raw attribute values.
-                        if (attr.valueType == ResValue.TYPE_STRING
-                                ? attr.valueData != attr.rawValue : attr.rawValue >= 0) {
-                            mHasRawValues = true;
+                        if (!mHasRawValues) {
+                            String rawValue = mStringPool.getString(attr.rawValue);
+                            if (rawValue != null) {
+                                mHasRawValues = attr.valueType == ResValue.TYPE_STRING
+                                    ? attr.valueData != attr.rawValue : !rawValue.isEmpty();
+                            }
                         }
 
                         mAttributes[i] = attr;
