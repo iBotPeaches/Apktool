@@ -105,6 +105,16 @@ public class PositionalSpecifiersTest extends BaseTest {
         assertEquals(0, specs[1].length);
     }
 
+    @Test
+    public void relativeIndexAfterOtherFlagsTest() {
+        assertEquals("%1$d %0<5d %2$d", normalize("%d %0<5d %d"));
+        assertEquals("%1$d %2$05d", normalize("%d %05d"));
+        String original = "%s %-<8s %s";
+        String normalized = normalize(original);
+        assertEquals("%1$s %-<8s %2$s", normalized);
+        assertEquals(String.format(original, "a", "b"), String.format(normalized, "a", "b"));
+    }
+
     private String normalize(String value) {
         return ResStringEncoder.normalizeFormatSpecifiers(value);
     }
