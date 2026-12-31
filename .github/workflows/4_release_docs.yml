@@ -16,8 +16,6 @@ jobs:
     runs-on: ubuntu-latest
     if: github.repository == 'iBotPeaches/Apktool' && !github.event.release.prerelease
     environment: release
-    permissions:
-      id-token: write
     steps:
       - name: Check for app credentials
         id: app
@@ -37,6 +35,7 @@ jobs:
         uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
         with:
           client-id: ${{ vars.DOCS_APP_CLIENT_ID }}
+          private-key: ${{ secrets.DOCS_APP_PRIVATE_KEY }}
           owner: ${{ github.repository_owner }}
           repositories: ${{ env.DOCS_REPO }}
           permission-actions: write
