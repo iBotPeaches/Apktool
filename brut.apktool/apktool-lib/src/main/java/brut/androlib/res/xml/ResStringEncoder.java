@@ -375,9 +375,13 @@ public final class ResStringEncoder {
                 // A lone trailing '%' has no conversion to number. Leave it as-is.
                 break;
             }
-            if (str.charAt(j + 1) == '<') {
-                // "%<s" reuses the previous argument and doesn't take one of its own.
-                // Leave it as-is, so the following specifiers keep their numbers.
+            // The relative index flag can follow other flags, e.g. "%-<8s".
+            // It reuses the previous argument without consuming a new one.
+            int flag = j + 1;
+            while (flag < len && isFormatFlag(str.charAt(flag))) {
+                flag++;
+            }
+            if (flag < len && str.charAt(flag) == '<') {
                 continue;
             }
             out.append(str, i, ++j).append(++count).append('$');
@@ -386,6 +390,10 @@ public final class ResStringEncoder {
 
         out.append(str, i, len);
         return out.toString();
+    }
+
+    private static boolean isFormatFlag(char ch) {
+        return ch == '-' || ch == '#' || ch == '+' || ch == ' ' || ch == '0' || ch == ',' || ch == '(';
     }
 
     /**
