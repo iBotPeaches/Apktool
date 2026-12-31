@@ -1,0 +1,53 @@
+name: 4. Release Docs
+run-name: Start release post for ${{ github.event.release.tag_name }}
+on:
+  release:
+    types: [published]
+
+permissions: {}
+
+env:
+  DOCS_REPO: apktool.org
+  DOCS_WORKFLOW: release.yml
+
+jobs:
+  docs:
+    name: Trigger apktool.org release post
+    runs-on: ubuntu-latest
+    if: github.repository == 'iBotPeaches/Apktool' && !github.event.release.prerelease
+    environment: release
+    permissions:
+      id-token: write
+    steps:
+      - name: Check for app credentials
+        id: app
+        env:
+          CLIENT_ID: ${{ vars.DOCS_APP_CLIENT_ID }}
+        run: |
+          if [ -n "$CLIENT_ID" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::DOCS_APP_CLIENT_ID is not set in the 'release' environment, run the Release Post workflow in $DOCS_REPO by hand."
+          fi
+
+      - name: Create token
+        id: token
+        if: steps.app.outputs.enabled == 'true'
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.DOCS_APP_CLIENT_ID }}
+          owner: ${{ github.repository_owner }}
+          repositories: ${{ env.DOCS_REPO }}
+          permission-actions: write
+
+      - name: Start Release Post workflow
+        if: steps.app.outputs.enabled == 'true'
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          gh api -X POST "repos/$GITHUB_REPOSITORY_OWNER/$DOCS_REPO/actions/workflows/$DOCS_WORKFLOW/dispatches" \
+            -f ref=main \
+            -f "inputs[version]=${TAG#v}"
+          echo "Started [Release Post](https://github.com/$GITHUB_REPOSITORY_OWNER/$DOCS_REPO/actions/workflows/$DOCS_WORKFLOW) for $TAG" >> "$GITHUB_STEP_SUMMARY"

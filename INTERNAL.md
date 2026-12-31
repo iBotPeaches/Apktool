@@ -16,8 +16,8 @@ Inside `build.gradle.kts` there are two lines.
 For a release, `version` must be the version being released and `suffix` must be empty (it reads
 `SNAPSHOT` during development). The commit of the release should have 1 change only - the change above.
 
-The three release workflows are numbered in the order they are used: `1. Prepare Release`, `2. Release`
-and `3. Post Release`.
+The release workflows are numbered: `1. Prepare Release`, `2. Release` and `3. Post Release` are used in
+that order, while `4. Release Docs` runs on its own when the GitHub release is published.
 
 Run the [Prepare Release workflow](https://github.com/iBotPeaches/Apktool/actions/workflows/1_prepare_release.yml)
 from `main` (or a maintenance branch) and pick `patch`, `minor` or `major`. It takes the last tag reachable
@@ -216,13 +216,25 @@ can be found below:
 
 ### Apktool Website
 
-The Apktool project website has a few locations to update:
+Publishing the GitHub release starts the `4. Release Docs` workflow, which triggers the
+[Release Post workflow](https://github.com/iBotPeaches/apktool.org/actions/workflows/release.yml) in the `apktool.org` repo.
+If it did not run, start it by hand. It defaults to the latest release.
 
-1. The homepage intro
-2. The download link in header
-3. Migrating `unreleased.mx` to a new blog post.
+    gh workflow run release.yml --repo iBotPeaches/apktool.org
 
-The easiest way to describe this is to just link to a [previous release](https://github.com/iBotPeaches/Apktool/pull/3146/files).
+The trigger uses a GitHub App that is installed on `apktool.org` only, with the single repository permission
+`Actions: read and write`. There is no private key involved - the app has a workload federation policy that
+trusts `.github/workflows/4_release_docs.yml` of this repo, so the workflow authenticates with its OIDC token.
+The only configuration is the `DOCS_APP_CLIENT_ID` variable (client ID of the app) in the `release` environment.
+
+It downloads the released jar, checks it against the release digest and opens a draft PR that:
+
+1. Migrates `unreleased.mdx` to a new blog post, with the md5/sha256 hashes filled in.
+2. Updates the homepage intro.
+3. Updates the download link in header.
+
+The PR lists the commit count and authors since the last release. What is left is writing the summary
+at the top of the post and uploading the jar to Bitbucket before merging, as the download links point there.
 
 ### Update Milestones
 
