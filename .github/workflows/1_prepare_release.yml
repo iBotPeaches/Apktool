@@ -114,7 +114,7 @@ jobs:
           git push origin v$NEXT
           \`\`\`
 
-          Once the release is out, run the [Post Release workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/3_post_release.yml) to start the next dev cycle.
+          Once the release is out, run the [Post Release workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/4_post_release.yml) to start the next dev cycle.
 
           See [INTERNAL.md]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/INTERNAL.md) for the rest.
           EOF

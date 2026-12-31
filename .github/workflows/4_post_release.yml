@@ -1,4 +1,4 @@
-name: 3. Post Release
+name: 4. Post Release
 run-name: Start next dev cycle (${{ inputs.bump }})
 on:
   workflow_dispatch:
