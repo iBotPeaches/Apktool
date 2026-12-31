@@ -37,6 +37,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Set;
@@ -50,6 +51,7 @@ public class ApkBuilder {
     private static final String TAG = ApkBuilder.class.getName();
 
     private final Path mApkDir;
+    private final Path mApkInfoFile;
     private final Path mBuildDir;
     private final Path mOutDir;
     private final Config mConfig;
@@ -65,6 +67,7 @@ public class ApkBuilder {
             throw new InDirNotFoundException(apkDir);
         }
         mApkDir = apkDir;
+        mApkInfoFile = mApkDir.resolve("apktool.yml");
         mBuildDir = mApkDir.resolve("build");
         mOutDir = mBuildDir.resolve("apk");
         mConfig = config;
@@ -73,7 +76,7 @@ public class ApkBuilder {
 
     public void build(Path outFile) throws AndrolibException {
         try {
-            mApkInfo = ApkInfo.load(mApkDir.resolve("apktool.yml"));
+            mApkInfo = ApkInfo.load(mApkInfoFile);
             mSmaliBuilder = new SmaliBuilder(mApkInfo.getSdkInfo().getMinSdkVersionInt());
             mAaptInvoker = new AaptInvoker(mApkInfo, mConfig);
             mWorker = mConfig.getJobs() > 1 ? new BackgroundWorker(mConfig.getJobs() - 1) : null;
@@ -221,21 +224,15 @@ public class ApkBuilder {
 
     private void buildManifestOnly(Path manifest) throws AndrolibException, IOException {
         Path outManifest = mOutDir.resolve(mApkDir.relativize(manifest));
-        if (!isFileNewer(manifest, outManifest)) {
+        Path tmpManifest = mBuildDir.resolve(manifest.getFileName());
+        boolean manifestChanged = prepareManifest(manifest, tmpManifest, false);
+        if (!manifestChanged && !isFileNewer(manifest, outManifest) && !isFileNewer(mApkInfoFile, outManifest)) {
             Log.i(TAG, "AndroidManifest.xml has not changed.");
             return;
         }
 
-        Path tmpManifest = mBuildDir.resolve(manifest.getFileName());
-        Files.copy(manifest, tmpManifest, StandardCopyOption.REPLACE_EXISTING);
-
-        ResXmlUtils.injectUsesSdkTag(tmpManifest, mApkInfo.getSdkInfo());
-        ResXmlUtils.injectVersionAttributes(tmpManifest, mApkInfo.getVersionInfo());
-        ResXmlUtils.replaceReferencesInAttributes(tmpManifest, mApkDir);
-
         if (mConfig.isDebuggable()) {
             Log.i(TAG, "Setting 'debuggable' attribute to 'true' in AndroidManifest.xml...");
-            ResXmlUtils.injectDebuggableAttribute(tmpManifest);
         }
 
         Log.i(TAG, "Building AndroidManifest.xml with " + AaptManager.getBinaryName() + "...");
@@ -257,26 +254,20 @@ public class ApkBuilder {
         Path outManifest = mOutDir.resolve(mApkDir.relativize(manifest));
         Path outArscFile = mOutDir.resolve(mApkDir.relativize(arscFile));
         Path outResDir = mOutDir.resolve(mApkDir.relativize(resDir));
-        if (!isFileNewer(manifest, outManifest) && !isFileNewer(resDir, outResDir)) {
+        Path tmpManifest = mBuildDir.resolve(manifest.getFileName());
+        boolean manifestChanged = prepareManifest(manifest, tmpManifest, mConfig.isNetSecConf());
+        if (!manifestChanged && !isFileNewer(manifest, outManifest) && !isFileNewer(mApkInfoFile, outManifest)
+                && !isFileNewer(resDir, outResDir)) {
             Log.i(TAG, "AndroidManifest.xml and resources have not changed.");
             return;
         }
 
-        Path tmpManifest = mBuildDir.resolve(manifest.getFileName());
-        Files.copy(manifest, tmpManifest, StandardCopyOption.REPLACE_EXISTING);
-
-        ResXmlUtils.injectUsesSdkTag(tmpManifest, mApkInfo.getSdkInfo());
-        ResXmlUtils.injectVersionAttributes(tmpManifest, mApkInfo.getVersionInfo());
-        ResXmlUtils.replaceReferencesInAttributes(tmpManifest, mApkDir);
-
         if (mConfig.isDebuggable()) {
             Log.i(TAG, "Setting 'debuggable' attribute to 'true' in AndroidManifest.xml...");
-            ResXmlUtils.injectDebuggableAttribute(tmpManifest);
         }
 
         if (mConfig.isNetSecConf()) {
             Log.i(TAG, "Adding permissive network security config in manifest...");
-            ResXmlUtils.injectNetworkSecurityConfig(tmpManifest, mApkDir);
 
             if (mApkInfo.getSdkInfo().getTargetSdkVersionInt() < SdkInfo.SDK_NOUGAT) {
                 Log.w(TAG, "Target SDK version is lower than 24, Network Security Configuration might be ignored!");
@@ -313,6 +304,29 @@ public class ApkBuilder {
         } finally {
             Files.deleteIfExists(tmpFile);
         }
+    }
+
+    /**
+     * Writes the manifest to be passed to aapt2, with the values from apktool.yml and the build options applied.
+     * Returns whether it differs from the one written by the previous build.
+     */
+    private boolean prepareManifest(Path manifest, Path tmpManifest, boolean netSecConf)
+            throws AndrolibException, IOException {
+        byte[] previous = Files.exists(tmpManifest) ? Files.readAllBytes(tmpManifest) : null;
+        Files.copy(manifest, tmpManifest, StandardCopyOption.REPLACE_EXISTING);
+
+        ResXmlUtils.injectUsesSdkTag(tmpManifest, mApkInfo.getSdkInfo());
+        ResXmlUtils.injectVersionAttributes(tmpManifest, mApkInfo.getVersionInfo());
+        ResXmlUtils.replaceReferencesInAttributes(tmpManifest, mApkDir);
+
+        if (mConfig.isDebuggable()) {
+            ResXmlUtils.injectDebuggableAttribute(tmpManifest);
+        }
+        if (netSecConf) {
+            ResXmlUtils.injectNetworkSecurityConfig(tmpManifest, mApkDir);
+        }
+
+        return !Arrays.equals(previous, Files.readAllBytes(tmpManifest));
     }
 
     private void copyRawFile(Path file) throws IOException {
