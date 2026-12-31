@@ -1,4 +1,4 @@
-name: 4. Release Docs
+name: 3. Release Docs
 run-name: Start release post for ${{ github.event.release.tag_name }}
 on:
   release:

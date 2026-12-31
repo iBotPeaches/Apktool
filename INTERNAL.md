@@ -9,8 +9,8 @@ in the order they are used.
 | 2 | You | Tag the merge commit and push the tag |
 | 3 | Actions | `2. Release` builds, attests, uploads to Maven Central and drafts the GitHub release |
 | 4 | You | Verify the jar, publish the Maven deployment and the GitHub release |
-| 5 | Actions | `4. Release Docs` opens the release post PR in `apktool.org` |
-| 6 | You | Run `3. Post Release` and merge its PR |
+| 5 | Actions | `3. Release Docs` opens the release post PR in `apktool.org` |
+| 6 | You | Run `4. Post Release` and merge its PR |
 | 7 | You | Finish the post, mirrors, milestones and announcements |
 
 ### 1. Prepare the release.
@@ -76,7 +76,7 @@ draft and publish it. Releases are immutable once published, so check the assets
 
 ### 5. The release post.
 
-Publishing the GitHub release starts the `4. Release Docs` workflow, which triggers the
+Publishing the GitHub release starts the `3. Release Docs` workflow, which triggers the
 [Release Post workflow](https://github.com/iBotPeaches/apktool.org/actions/workflows/release.yml) in the `apktool.org` repo.
 If it did not run, start it by hand. It defaults to the latest release.
 
@@ -93,10 +93,10 @@ at the top of the post. Do not merge it until the jar is on Bitbucket, as the do
 
 ### 6. Start the next dev cycle.
 
-Run the [Post Release workflow](https://github.com/iBotPeaches/Apktool/actions/workflows/3_post_release.yml)
+Run the [Post Release workflow](https://github.com/iBotPeaches/Apktool/actions/workflows/4_post_release.yml)
 from the same branch and pick how to increment the just released version (`minor` by default).
 
-    gh workflow run 3_post_release.yml -f bump=minor
+    gh workflow run 4_post_release.yml -f bump=minor
 
 It opens a PR titled `build: start new dev cycle (x.x.x-SNAPSHOT)` that bumps `version` and sets `suffix` back
 to `SNAPSHOT`. It refuses to run if `suffix` is not empty or the `vx.x.x` tag is missing. The version it sets is
