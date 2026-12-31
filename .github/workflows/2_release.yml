@@ -1,0 +1,136 @@
+name: 2. Release
+on:
+  push:
+    tags:
+      - 'v*'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  release:
+    name: Build, attest and publish ${{ github.ref_name }}
+    runs-on: ubuntu-latest
+    if: github.repository == 'iBotPeaches/Apktool'
+    environment: release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    env:
+      LIBS_PATH: brut.apktool/apktool-cli/build/libs
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: 'zulu'
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v6.5.0
+        with:
+          cache-disabled: true
+
+      - name: Build
+        run: ./gradlew build shadowJar proguard release
+
+      - name: Verify version matches tag
+        id: jar
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          jar="apktool_${version}.jar"
+          if [ ! -f "$LIBS_PATH/$jar" ]; then
+            echo "::error::Expected $jar for tag $GITHUB_REF_NAME, but the build produced: $(ls "$LIBS_PATH")"
+            echo "::error::The tagged commit must set 'version' to $version and 'suffix' to empty in build.gradle.kts."
+            exit 1
+          fi
+          java -jar "$LIBS_PATH/$jar" --version
+
+          cd "$LIBS_PATH"
+          sha256sum "$jar" > "$jar.sha256"
+          {
+            echo "### $jar"
+            echo '```'
+            echo "md5:    $(md5sum "$jar" | cut -d' ' -f1)"
+            echo "sha256: $(cut -d' ' -f1 "$jar.sha256")"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "name=$jar" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(cut -d' ' -f1 "$jar.sha256")" >> "$GITHUB_OUTPUT"
+
+      - name: Check for Maven Central credentials
+        id: maven
+        env:
+          MAVEN_CENTRAL_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+        run: |
+          if [ -n "$MAVEN_CENTRAL_USERNAME" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::MAVEN_CENTRAL_USERNAME is not set in the 'release' environment, skipping Maven Central."
+          fi
+
+      # Uploads a deployment to the Central Portal. It is NOT released automatically,
+      # it has to be published by hand at https://central.sonatype.com/publishing/deployments
+      - name: Publish to Maven Central
+        if: steps.maven.outputs.enabled == 'true'
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: ./gradlew release publishToMavenCentral
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            ${{ env.LIBS_PATH }}/${{ steps.jar.outputs.name }}
+            brut.apktool/apktool-lib/build/libs/*.jar
+            brut.j.*/build/libs/*.jar
+
+      - name: Upload jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.jar.outputs.name }}
+          path: |
+            ${{ env.LIBS_PATH }}/${{ steps.jar.outputs.name }}
+            ${{ env.LIBS_PATH }}/${{ steps.jar.outputs.name }}.sha256
+          if-no-files-found: error
+
+      # Left as a draft so the notes can be reviewed (and the blog post linked) before
+      # publishing. Releases are immutable once published, so assets are attached now.
+      - name: Create draft GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          JAR: ${{ steps.jar.outputs.name }}
+          SHA256: ${{ steps.jar.outputs.sha256 }}
+        run: |
+          cat > notes.md <<EOF
+          ## Verification
+
+          \`\`\`
+          sha256: $SHA256  $JAR
+          \`\`\`
+
+          This jar was built by [GitHub Actions]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID) from the \`$GITHUB_REF_NAME\` tag. Verify its provenance with:
+
+          \`\`\`
+          gh attestation verify $JAR --repo $GITHUB_REPOSITORY
+          \`\`\`
+
+          EOF
+          gh release create "$GITHUB_REF_NAME" \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --draft \
+            --title "Apktool $GITHUB_REF_NAME" \
+            --notes-file notes.md \
+            --generate-notes \
+            "$LIBS_PATH/$JAR" \
+            "$LIBS_PATH/$JAR.sha256"

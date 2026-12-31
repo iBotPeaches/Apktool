@@ -1,0 +1,130 @@
+name: 3. Post Release
+run-name: Start next dev cycle (${{ inputs.bump }})
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Which part of the just released version to increment for the next dev cycle
+        required: true
+        type: choice
+        default: minor
+        options:
+          - patch
+          - minor
+          - major
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+permissions: {}
+
+jobs:
+  post-release:
+    name: Open dev cycle PR
+    runs-on: ubuntu-latest
+    if: github.repository == 'iBotPeaches/Apktool'
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Compute next version
+        id: version
+        env:
+          BUMP: ${{ inputs.bump }}
+        run: |
+          current="$(sed -n -E 's/^val version = "(.*)"$/\1/p' build.gradle.kts)"
+          suffix="$(sed -n -E 's/^val suffix = "(.*)"$/\1/p' build.gradle.kts)"
+
+          if [ -n "$suffix" ]; then
+            echo "::error::$GITHUB_REF_NAME is already at $current-$suffix, there is no release to follow up on."
+            exit 1
+          fi
+          if ! [[ "$current" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)$ ]]; then
+            echo "::error::Version '$current' in build.gradle.kts is not in the form X.Y.Z."
+            exit 1
+          fi
+          major="${BASH_REMATCH[1]}"; minor="${BASH_REMATCH[2]}"; patch="${BASH_REMATCH[3]}"
+
+          if ! git merge-base --is-ancestor "refs/tags/v$current" HEAD 2> /dev/null; then
+            echo "::error::Tag v$current does not exist on $GITHUB_REF_NAME. Tag and push the release first."
+            exit 1
+          fi
+
+          case "$BUMP" in
+            major) major=$((major + 1)); minor=0; patch=0 ;;
+            minor) minor=$((minor + 1)); patch=0 ;;
+            patch) patch=$((patch + 1)) ;;
+            *) echo "::error::Unknown bump '$BUMP'."; exit 1 ;;
+          esac
+          next="$major.$minor.$patch"
+          branch="dev/v$next-SNAPSHOT"
+
+          if git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            echo "::error::Branch $branch already exists, is there an open dev cycle PR?"
+            exit 1
+          fi
+
+          echo "Starting $next-SNAPSHOT ($BUMP bump of v$current)" >> "$GITHUB_STEP_SUMMARY"
+          echo "current=$current" >> "$GITHUB_OUTPUT"
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
+
+      - name: Set version
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+        run: |
+          sed -i -E \
+            -e "s/^val version = \".*\"\$/val version = \"$NEXT\"/" \
+            -e 's/^val suffix = ".*"$/val suffix = "SNAPSHOT"/' \
+            build.gradle.kts
+
+          grep -qxF "val version = \"$NEXT\"" build.gradle.kts
+          grep -qxF 'val suffix = "SNAPSHOT"' build.gradle.kts
+          git diff --stat --exit-code -- . ':!build.gradle.kts'
+          git diff
+
+      - name: Push dev cycle branch
+        env:
+          NEXT: ${{ steps.version.outputs.next }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -m "build: start new dev cycle ($NEXT-SNAPSHOT)" build.gradle.kts
+          git push origin "$BRANCH"
+
+      - name: Open pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUMP: ${{ inputs.bump }}
+          CURRENT: ${{ steps.version.outputs.current }}
+          NEXT: ${{ steps.version.outputs.next }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+        run: |
+          cat > body.md <<EOF
+          Starts the next dev cycle after \`v$CURRENT\` by setting \`version\` to \`$NEXT\` ($BUMP bump) and \`suffix\` back to \`SNAPSHOT\`.
+
+          The version here is only the planned one. The actual release version is chosen when running the [Prepare Release workflow]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/workflows/1_prepare_release.yml).
+          EOF
+
+          gh pr create \
+            --base "$GITHUB_REF_NAME" \
+            --head "$BRANCH" \
+            --title "build: start new dev cycle ($NEXT-SNAPSHOT)" \
+            --body-file body.md >> "$GITHUB_STEP_SUMMARY"
+
+      # Pull requests opened with GITHUB_TOKEN do not trigger other workflows, so the
+      # required checks would never report. workflow_dispatch is exempt from that rule.
+      - name: Start CI on the dev cycle branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ steps.version.outputs.branch }}
+        run: |
+          gh workflow run build.yml --ref "$BRANCH"
+          gh workflow run analyze.yml --ref "$BRANCH"

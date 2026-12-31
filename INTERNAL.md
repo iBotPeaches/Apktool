@@ -8,21 +8,25 @@ _Currently broken after movement to kotlin dsl._
 
 ### Tagging the release.
 
-Inside `build.gradle` there are two lines.
+Inside `build.gradle.kts` there are two lines.
 
     version
     suffix
 
-The version variable should be left unchanged. If done correctly, it will already be the version
-you are about to release. In this case `2.2.2`. The suffix variable should read `SNAPSHOT` as
-the `2.2.2` release up until this point was `SNAPSHOT` releases (Unofficial).
+For a release, `version` must be the version being released and `suffix` must be empty (it reads
+`SNAPSHOT` during development). The commit of the release should have 1 change only - the change above.
 
-We need to remove the `SNAPSHOT` portion and leave the minor version blank. An example can be
-found [here](https://github.com/iBotPeaches/Apktool/commit/96b70d0be7513c5a1e5d3a3b9a75e4e2b076ad79).
+The three release workflows are numbered in the order they are used: `1. Prepare Release`, `2. Release`
+and `3. Post Release`.
 
-After we remove `SNAPSHOT` we need to make the version commit. Organization and following patterns
-is crucial here. This commit should have 1 change only - the change above. Now commit this change
-with the commit message - `version bump (x.x.x)`.
+Run the [Prepare Release workflow](https://github.com/iBotPeaches/Apktool/actions/workflows/1_prepare_release.yml)
+from `main` (or a maintenance branch) and pick `patch`, `minor` or `major`. It takes the last tag reachable
+from that branch, increments it, and opens a PR titled `build: version x.x.x tagged` from `release/vx.x.x`
+with that one change. CI is started on the branch by the workflow.
+
+    gh workflow run 1_prepare_release.yml -f bump=patch
+
+Merge the PR, then pull the branch so the merge commit is checked out.
 
 At this point we now have the commit of the release, but we need to tag it using the following message.
 
@@ -32,10 +36,53 @@ For example for the `2.2.1` release.
 
     git tag -a v2.2.1 -m "changed version to v2.2.1" -s
 
-### Prepare for publishing.
+### Pushing the release.
 
-New to Apktool is publishing releases to Maven, so plugin authors can directly integrate. You
-need a `gradle.properties` file in root with the structure:
+Releases are built by GitHub Actions, not on a local machine. Pushing the tag is what kicks it off.
+
+    git push origin main
+    git push origin vx.x.x
+
+    git push bitbucket main
+    git push bitbucket vx.x.x
+
+The [Release workflow](.github/workflows/2_release.yml) then runs against the tag and will:
+
+1. Build and test with `./gradlew build shadowJar proguard release` (JDK 17, no build cache).
+2. Fail if the built jar is not `apktool_x.x.x.jar` - ie the tag does not match `version` or `suffix` was not emptied.
+3. Upload the Maven artifacts to the Central Portal (signed, but **not** released).
+4. Generate an [artifact attestation](https://docs.github.com/en/actions/security-for-github-actions/using-artifact-attestations)
+   for `apktool_x.x.x.jar` and the library jars.
+5. Create a **draft** GitHub release named `Apktool vx.x.x` with the jar, a `.sha256` file and generated notes.
+
+The md5/sha256 hashes are printed in the summary of the workflow run. These are our main hashes. All others
+(Bitbucket, Backup) must match these. If they do not - they are invalid.
+
+#### One-time setup
+
+The workflow runs in the `release` environment, which only allows `v*` tags. It needs these environment secrets:
+
+| Secret | Value |
+| --- | --- |
+| `MAVEN_CENTRAL_USERNAME` | Token username from https://central.sonatype.com/usertoken |
+| `MAVEN_CENTRAL_PASSWORD` | Token password from https://central.sonatype.com/usertoken |
+| `SIGNING_KEY` | `gpg --export-secret-keys --armor {gpgKeyId}` |
+| `SIGNING_KEY_PASSWORD` | Passphrase of the above key |
+
+If `MAVEN_CENTRAL_USERNAME` is missing the Maven step is skipped with a warning and the rest still runs.
+
+#### Releasing locally (fallback)
+
+> [!IMPORTANT]
+> Building Apktool (and publishing Maven artifacts) requires JDK 17+.
+
+If Actions is unavailable, the same build can be made locally from a clean checkout of the tag.
+
+    ./gradlew clean
+    ./gradlew build shadowJar proguard release
+
+For Maven you need a `gradle.properties` file in root with the structure below, then run
+`./gradlew release publishToMavenCentral`.
 
 ```
 signing.keyId={gpgKeyId}
@@ -46,84 +93,42 @@ mavenCentralUsername={sonatypeUsername}
 mavenCentralPassword={sonatypePassword}
 ```
 
-Release to Maven with `./gradlew build shadowJar release publish`.
-
 * Generate secret key ring - `gpg --export-secret-keys -o ~/.gnupg/secring.gpg`
-* Generate Maven password - `https://central.sonatype.com/usertoken`
-
-### Building the binary.
-
-> [!IMPORTANT]
-> Building Apktool (and publishing Maven artifacts) requires JDK 17+.
-
-In order to maintain a clean slate. Run `gradlew clean` to start from a clean slate. Now lets build
-the new binary version. We should not have any new commits since the tagged commit.
-
-    ./gradlew build shadowJar proguard release
-
-The build should tell you what version you are building, and it should match the commits you made previously.
-
-    ➜ Apktool git:(main) ./gradlew build shadowJar proguard release
-    Building RELEASE (main): 2.2.2
 
 ### Testing the binary.
 
-Now the release binary is built in the same location as all other builds. Run this version against
-some of the fixed bugs in this release. This is a simple test to ensure the build had no errors.
+Download the jar from the draft release (or the workflow run) and confirm it came from our workflow.
 
-Copy the jar to any location to prep for uploading. The pattern we name the jars is
+    gh release download vx.x.x --repo iBotPeaches/Apktool
+    gh attestation verify apktool_x.x.x.jar --repo iBotPeaches/Apktool
+    sha256sum -c apktool_x.x.x.jar.sha256
 
-    apktool_x.x.x.jar
+Run this version against some of the fixed bugs in this release. This is a simple test to ensure the build
+had no errors.
 
-Or in the case of the last release - `apktool_2.2.1.jar`
-
-Once you have the jar in this form. Record the md5 hash & sha256 hash of it. This can be done using `md5sum`
-and `sha256sum` on unix systems.
-
-This can be shown for the `2.2.2` release like so
-
-    ➜  Desktop md5sum apktool_2.2.2.jar
-    1e6be08d3f9bb4b442bb85cf4e21f1c1  apktool_2.2.2.jar
-
-    ➜  Desktop sha256sum apktool-2.2.2.jar
-    1f1f186edcc09b8677bc1037f3f812dff89077187b24c8558ca2a89186ea3251  apktool-2.2.2.jar
-
-Remember these hashes. These are the local hashes. These are our main hashes. All others (Bitbucket, Backup)
-must match these. If they do not - they are invalid.
+The build is reproducible, so building the tag locally with the same JDK should give the exact same sha256.
 
 ### Lets get uploading.
 
-Lets make sure we actually pushed these release changes to the repo (Both Github & Bitbucket)
+The binary ends up in 4 places. Always upload the jar downloaded above - never a locally built one.
 
-    git push origin main
-    git push origin vx.x.x
-
-    git push bitbucket master
-    git push bitbucket vx.x.x
-
-We upload the binaries into 3 places.
-
-1. [Bitbucket Downloads](https://bitbucket.org/iBotPeaches/apktool/downloads)
-2. [Github Releases](https://github.com/iBotPeaches/Apktool/releases) - Since `2.2.1`.
+1. [Github Releases](https://github.com/iBotPeaches/Apktool/releases) - Since `2.2.1`.
+2. [Bitbucket Downloads](https://bitbucket.org/iBotPeaches/apktool/downloads)
 3. [Backup Mirror](https://connortumbleson.com/apktool/)
-4. [Sonatype (Maven)](https://oss.sonatype.org)
-
-#### Bitbucket
-
-This one is pretty easy. Head to the URL attached to the hyperlink #1 above. There will be a "Add Files"
-button on the top right of the page. Upload the `apktool_x.x.x.jar` file.
-
-After it is uploaded. Immediately visit the page and download it. Check the `md5` for a match.
+4. [Maven Central](https://central.sonatype.com/namespace/org.apktool)
 
 #### GitHub
 
-This option will not work until the tag is pushed. You can head to this [page](https://github.com/iBotPeaches/Apktool/releases/new)
-to draft a new release. The `Tag version` dropdown will have the new tag. In this case `v2.2.2`.
+The workflow already made a draft release with the jar attached. Head to [releases](https://github.com/iBotPeaches/Apktool/releases),
+review the generated notes and publish it. Releases are immutable once published, so check the assets first.
+We link the release blog post in the description, so either wait for the post or leave it out.
 
-Select that option and make the title `Apktool vx.x.x`. There will be a description field on this release.
-Hold tight, we link the release blog post in this field, but we can edit the release after the fact to add this.
+#### Bitbucket
 
-Upload the binary `apktool_x.x.x.jar` and submit the release.
+Head to the URL attached to the hyperlink #2 above. There will be a "Add Files"
+button on the top right of the page. Upload the `apktool_x.x.x.jar` file.
+
+After it is uploaded. Immediately visit the page and download it. Check the `sha256` for a match.
 
 #### Backup Server
 
@@ -134,7 +139,7 @@ the `apktool_x.x.x.jar` to it.
 Now re-generate the md5/sha256 hashes for these files.
 
     md5sum *.jar > md5.md5sum
-    sha256 *.jar > sha256.shasum
+    sha256sum *.jar > sha256.shasum
 
 Check the `md5.md5sum` file for the hashes. The file will look something like this.
 
@@ -147,13 +152,25 @@ except for containing sha256 hashes.
 
 The hashes match so we are good with the backup server.
 
-#### Sonatype
+#### Maven Central
 
-You'll want to log in and view the Staging repositories and confirm you see the recently made build. You'll want to:
+The workflow only uploads the deployment. Log in to the [Central Portal](https://central.sonatype.com/publishing/deployments)
+and confirm you see the recently made deployment. You'll want to:
 
- * Close it (Wait for audit report email)
- * Release it (Drop the staging repository)
+ * Wait for it to be validated
+ * Publish it (or drop it if something is wrong)
  * Wait 20min - 2 hours for it to appear [here](https://mvnrepository.com/artifact/org.apktool/apktool-lib)
+
+### Starting the next dev cycle.
+
+Once the tag is pushed, run the [Post Release workflow](https://github.com/iBotPeaches/Apktool/actions/workflows/3_post_release.yml)
+from the same branch and pick how to increment the just released version (`minor` by default). It opens a PR
+titled `build: start new dev cycle (x.x.x-SNAPSHOT)` that bumps `version` and sets `suffix` back to `SNAPSHOT`.
+
+    gh workflow run 3_post_release.yml -f bump=minor
+
+It refuses to run if `suffix` is not empty or the `vx.x.x` tag is missing. The version it sets is only the
+planned one - the real release version is always picked in the Prepare Release workflow.
 
 With those done, time to get writing the release post.
 
