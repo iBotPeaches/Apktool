@@ -111,7 +111,10 @@ jobs:
           JAR: ${{ steps.jar.outputs.name }}
           SHA256: ${{ steps.jar.outputs.sha256 }}
         run: |
-          cat > notes.md <<EOF
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f tag_name="$GITHUB_REF_NAME" --jq .body > notes.md
+
+          cat >> notes.md <<EOF
+
           ## Verification
 
           \`\`\`
@@ -123,7 +126,6 @@ jobs:
           \`\`\`
           gh attestation verify $JAR --repo $GITHUB_REPOSITORY
           \`\`\`
-
           EOF
           gh release create "$GITHUB_REF_NAME" \
             --repo "$GITHUB_REPOSITORY" \
@@ -131,6 +133,5 @@ jobs:
             --draft \
             --title "Apktool $GITHUB_REF_NAME" \
             --notes-file notes.md \
-            --generate-notes \
             "$LIBS_PATH/$JAR" \
             "$LIBS_PATH/$JAR.sha256"
