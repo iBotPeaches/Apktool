@@ -1,7 +1,7 @@
 import java.io.ByteArrayOutputStream
 
 val version = "3.1.0"
-val suffix = "SNAPSHOT"
+val suffix = ""
 
 // Strings embedded into the build.
 var gitRevision = ""
