@@ -378,7 +378,7 @@ public final class ResStringEncoder {
             // The relative index flag can follow other flags, e.g. "%-<8s".
             // It reuses the previous argument without consuming a new one.
             int flag = j + 1;
-            while (flag < len && "-#+ 0,(".indexOf(str.charAt(flag)) >= 0) {
+            while (flag < len && isFormatFlag(str.charAt(flag))) {
                 flag++;
             }
             if (flag < len && str.charAt(flag) == '<') {
@@ -390,6 +390,10 @@ public final class ResStringEncoder {
 
         out.append(str, i, len);
         return out.toString();
+    }
+
+    private static boolean isFormatFlag(char ch) {
+        return ch == '-' || ch == '#' || ch == '+' || ch == ' ' || ch == '0' || ch == ',' || ch == '(';
     }
 
     /**
