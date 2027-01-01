@@ -43,6 +43,21 @@ public class EscapeXmlValueTest extends BaseTest {
         assertEquals(" ", ResStringEncoder.encodeAttributeValue(" "));
     }
 
+    @Test
+    public void escapeAttributeValueWithTabsAndLineBreaksTest() {
+        assertEquals("\\t123", ResStringEncoder.encodeAttributeValue("\t123"));
+        assertEquals("123\\t", ResStringEncoder.encodeAttributeValue("123\t"));
+        assertEquals("\\n123", ResStringEncoder.encodeAttributeValue("\n123"));
+        assertEquals("123\\n", ResStringEncoder.encodeAttributeValue("123\n"));
+        assertEquals("\\u000d123", ResStringEncoder.encodeAttributeValue("\r123"));
+        assertEquals("\\t@string/foo", ResStringEncoder.encodeAttributeValue("\t@string/foo"));
+    }
+
+    @Test
+    public void escapeAttributeValueWithWideSpaceTest() {
+        assertEquals("\\?\u3000", ResStringEncoder.encodeAttributeValue("?\u3000"));
+    }
+
     private static String escape(String value) {
         return ResStringEncoder.encodeTextValue(value);
     }
