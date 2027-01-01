@@ -19,6 +19,7 @@ package brut.androlib.meta;
 import brut.androlib.BaseTest;
 
 import java.nio.file.Path;
+import java.util.List;
 
 import org.junit.*;
 import static org.junit.Assert.*;
@@ -33,6 +34,28 @@ public class ApkInfoSerializationTest extends BaseTest {
         control.save(testFile);
         ApkInfo test = ApkInfo.load(testFile);
         check(test);
+    }
+
+    @Test
+    public void checkCommentAndColonRoundTrip() throws Exception {
+        ApkInfo control = new ApkInfo();
+        control.setVersion("2.0.0");
+        control.setApkFileName("app #2.apk");
+        control.getVersionInfo().setVersionCode(1);
+        control.getVersionInfo().setVersionName("2.0: final");
+        List<String> doNotCompress = control.getDoNotCompress();
+        doNotCompress.add("assets/notes #1.txt");
+        doNotCompress.add("#hash.txt");
+        doNotCompress.add("ends-with-colon:");
+        doNotCompress.add("null");
+        doNotCompress.add("\"escaped #quote\t");
+        doNotCompress.add("\"escaped: quote\t");
+        Path testFile = sTmpDir.resolve("comment_and_colon.yml");
+        control.save(testFile);
+        ApkInfo test = ApkInfo.load(testFile);
+        assertEquals("app #2.apk", test.getApkFileName());
+        assertEquals("2.0: final", test.getVersionInfo().getVersionName());
+        assertEquals(doNotCompress, test.getDoNotCompress());
     }
 
     private void check(ApkInfo apkInfo) {
