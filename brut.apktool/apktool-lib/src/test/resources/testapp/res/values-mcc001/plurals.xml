@@ -25,4 +25,10 @@
         <item quantity="one">Vous disposez de &lt;font color=#8c593c>%1$d contenu&lt;/font> sur &lt;font color=#8c593c>%2$d disponibles&lt;/font></item>
         <item quantity="other">Vous disposez de &lt;font color=#8c593c>%1$d contenus&lt;/font> sur &lt;font color=#8c593c>%2$d disponibles&lt;/font></item>
     </plurals>
+    <plurals name="test_plurals_link">
+        <item quantity="other"><a href="https://example.com/my%20files">%d files</a></item>
+    </plurals>
+    <plurals name="test_plurals_relative_index">
+        <item quantity="other">%1$s and %&lt;s in %2$d</item>
+    </plurals>
 </resources>
