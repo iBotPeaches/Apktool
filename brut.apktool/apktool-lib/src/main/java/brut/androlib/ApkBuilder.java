@@ -37,6 +37,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.Set;
@@ -82,6 +83,7 @@ public class ApkBuilder {
                 IOUtils.deleteDirectory(mBuildDir);
             }
             Files.createDirectories(mOutDir);
+            invalidateManifest();
 
             Log.i(TAG, "Using Apktool " + mConfig.getVersion() + " on " + IOUtils.resolveDirectoryName(mApkDir)
                      + (mWorker != null ? " with " + mConfig.getJobs() + " threads" : ""));
@@ -106,6 +108,18 @@ public class ApkBuilder {
             if (mWorker != null) {
                 mWorker.shutdownNow();
             }
+        }
+    }
+
+    private void invalidateManifest() throws IOException {
+        // Values from apktool.yml and these options end up in the built manifest, so build it again if they changed.
+        Path outManifest = mOutDir.resolve("AndroidManifest.xml");
+        Path optionsFile = mBuildDir.resolve("options");
+        byte[] options = { (byte) (mConfig.isDebuggable() ? 1 : 0), (byte) (mConfig.isNetSecConf() ? 1 : 0) };
+        if (isFileNewer(mApkDir.resolve("apktool.yml"), outManifest) || !Files.exists(optionsFile)
+                || !Arrays.equals(Files.readAllBytes(optionsFile), options)) {
+            Files.deleteIfExists(outManifest);
+            Files.write(optionsFile, options);
         }
     }
 
