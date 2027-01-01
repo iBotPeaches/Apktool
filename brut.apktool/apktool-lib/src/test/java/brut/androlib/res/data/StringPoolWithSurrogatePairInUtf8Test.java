@@ -87,4 +87,13 @@ public class StringPoolWithSurrogatePairInUtf8Test extends BaseTest {
         String actual = new ResStringPool(bytes, true).decodeString(0, 6);
         assertEquals("Incorrect decoding", "\uDBFF\uDFFF", actual);
     }
+
+    @Test
+    public void decodeReplacementCharacterWithFourOctets() {
+        // A genuine U+FFFD must not cause valid 4-byte sequences to be rejected.
+        String expected = "\uFFFD \uD83D\uDC4B";
+        byte[] bytes = expected.getBytes(StandardCharsets.UTF_8);
+        String actual = new ResStringPool(bytes, true).decodeString(0, bytes.length);
+        assertEquals("Incorrect decoding", expected, actual);
+    }
 }

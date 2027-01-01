@@ -35,6 +35,7 @@ public class ResStringPool {
     private static final String TAG = ResStringPool.class.getName();
 
     private static final CharsetDecoder UTF16LE_DECODER = StandardCharsets.UTF_16LE.newDecoder();
+    private static final CharsetDecoder UTF8_DECODER = StandardCharsets.UTF_8.newDecoder();
     private static final CharsetDecoder CESU8_DECODER = Charset.forName("CESU8").newDecoder();
 
     private static final int UTF8_FLAG = 0x00000100;
@@ -229,6 +230,14 @@ public class ResStringPool {
         // this check fails, and we try to use CESU-8 decoder, which is closer to what Android actually uses.
         if (string.indexOf(0xFFFD) == -1) {
             return string;
+        }
+
+        // The replacement character can also be a genuine part of a valid UTF-8 string. The CESU-8 decoder rejects
+        // 4-byte sequences, so only use it if the string is really malformed.
+        try {
+            ByteBuffer buffer = ByteBuffer.wrap(mStrings, offset, length);
+            return UTF8_DECODER.decode(buffer).toString();
+        } catch (CharacterCodingException ignored) {
         }
 
         try {
