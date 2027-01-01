@@ -87,10 +87,10 @@ public class ResPlural extends ResBag {
             }
 
             ResItem value = item.getValue();
-            String body = value.toXmlTextValue();
-            if (!body.isEmpty()) {
-                body = ResStringEncoder.normalizeFormatSpecifiers(body);
-            }
+            String body = value instanceof ResString
+                ? ResStringEncoder.encodeTextValue(
+                    ResStringEncoder.normalizeFormatSpecifiers(((ResString) value).getValue()))
+                : value.toXmlTextValue();
 
             serial.startTag(null, "item");
             serial.attribute(null, "quantity", quantity);

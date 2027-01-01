@@ -17,6 +17,7 @@
 package brut.androlib.res.xml;
 
 import brut.androlib.BaseTest;
+import brut.androlib.res.data.StyledString;
 
 import org.junit.*;
 import static org.junit.Assert.*;
@@ -103,6 +104,37 @@ public class PositionalSpecifiersTest extends BaseTest {
         int[][] specs = ResStringEncoder.findFormatSpecifiers("%s %<s");
         assertArrayEquals(new int[] { 0, 3 }, specs[0]);
         assertEquals(0, specs[1].length);
+    }
+
+    @Test
+    public void relativeIndexInEncodedTextTest() {
+        assertEquals("%1$s and %&lt;s in %2$d", normalizeAndEncode("%s and %<s in %d"));
+    }
+
+    @Test
+    public void tagAttributeIsNotNumberedTest() {
+        String str = "%d files in %s";
+        String tag = "a;href=https://example.com/my%20files";
+        assertEquals("<a href=\"https://example.com/my%20files\">%1$d files</a> in %2$s",
+            normalizeAndEncode(styled(str, new StyledString.Span(tag, 0, 7))));
+        // A single specifier needs no number, the one in the attribute doesn't count.
+        assertEquals("<a href=\"https://example.com/my%20files\">%d files</a>",
+            normalizeAndEncode(styled("%d files", new StyledString.Span(tag, 0, 7))));
+    }
+
+    @Test
+    public void spansAreShiftedTest() {
+        assertEquals("%1$d of <b>%2$d</b> <i>files</i>", normalizeAndEncode(styled("%d of %d files",
+            new StyledString.Span("b", 6, 7), new StyledString.Span("i", 9, 13))));
+        assertEquals("%1$d<br/>%2$d", normalizeAndEncode(styled("%d%d", new StyledString.Span("br", 2, 1))));
+    }
+
+    private StyledString styled(String value, StyledString.Span... spans) {
+        return new StyledString(value, spans);
+    }
+
+    private String normalizeAndEncode(CharSequence text) {
+        return ResStringEncoder.encodeTextValue(ResStringEncoder.normalizeFormatSpecifiers(text));
     }
 
     private String normalize(String value) {

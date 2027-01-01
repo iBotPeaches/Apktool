@@ -354,21 +354,53 @@ public final class ResStringEncoder {
         }
     }
 
-    public static String normalizeFormatSpecifiers(String str) {
-        int len = str.length();
-        if (len == 0) {
-            return str;
+    /**
+     * Numbers sequential format specifiers, unless there is only one specifier in total.
+     * Must be called on the text before it's encoded, since the encoded form also has tag attributes and entities.
+     */
+    public static CharSequence normalizeFormatSpecifiers(CharSequence text) {
+        if (!(text instanceof StyledString)) {
+            return normalizeFormatSpecifiers(text.toString());
         }
 
+        StyledString styledStr = (StyledString) text;
+        String str = styledStr.getValue();
+        int[] positions = findUnnumberedPositions(str);
+        if (positions.length == 0) {
+            return text;
+        }
+
+        // Shift the spans by the length of the numbers inserted before them.
+        StyledString.Span[] spans = styledStr.getSpans();
+        StyledString.Span[] newSpans = new StyledString.Span[spans.length];
+        for (int i = 0; i < spans.length; i++) {
+            StyledString.Span span = spans[i];
+            int firstChar = shiftOffset(positions, span.getFirstChar());
+            // Keep empty spans empty.
+            int lastChar = span.getLastChar() < span.getFirstChar()
+                ? firstChar - 1 : shiftOffset(positions, span.getLastChar());
+            newSpans[i] = new StyledString.Span(span.getTag(), firstChar, lastChar);
+        }
+        return new StyledString(insertNumbers(str, positions), newSpans);
+    }
+
+    public static String normalizeFormatSpecifiers(String str) {
+        return insertNumbers(str, findUnnumberedPositions(str));
+    }
+
+    /**
+     * Returns the positions, right after the '%', where a number has to be inserted.
+     */
+    private static int[] findUnnumberedPositions(String str) {
         int[][] specs = findFormatSpecifiers(str);
         int[] sequential = specs[0];
         int[] positional = specs[1];
         if (sequential.length == 0 || sequential.length + positional.length < 2) {
-            return str;
+            return new int[0];
         }
 
-        StringBuilder out = new StringBuilder(len + sequential.length * 2);
-        int i = 0;
+        int len = str.length();
+        int[] positions = new int[sequential.length];
         int count = 0;
         for (int j : sequential) {
             if (j == len - 1) {
@@ -380,12 +412,31 @@ public final class ResStringEncoder {
                 // Leave it as-is, so the following specifiers keep their numbers.
                 continue;
             }
-            out.append(str, i, ++j).append(++count).append('$');
-            i = j;
+            positions[count++] = j + 1;
+        }
+        return Arrays.copyOf(positions, count);
+    }
+
+    private static String insertNumbers(String str, int[] positions) {
+        if (positions.length == 0) {
+            return str;
         }
 
-        out.append(str, i, len);
-        return out.toString();
+        StringBuilder out = new StringBuilder(str.length() + positions.length * 2);
+        int prev = 0;
+        for (int i = 0; i < positions.length; i++) {
+            out.append(str, prev, positions[i]).append(i + 1).append('$');
+            prev = positions[i];
+        }
+        return out.append(str, prev, str.length()).toString();
+    }
+
+    private static int shiftOffset(int[] positions, int offset) {
+        int shift = 0;
+        for (int i = 0; i < positions.length && positions[i] <= offset; i++) {
+            shift += Integer.toString(i + 1).length() + 1;
+        }
+        return offset + shift;
     }
 
     /**
