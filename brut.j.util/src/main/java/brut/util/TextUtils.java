@@ -65,8 +65,11 @@ public final class TextUtils {
 
     private TextUtils() {}
 
-    public static String matchSuffix(CharSequence text, String... suffixes) {
-        int len = text.length();
+    public static String matchSuffix(CharSequence text, int start, int end, String... suffixes) {
+        if (start < 0 || start > end || end > text.length()) {
+            throw new IndexOutOfBoundsException();
+        }
+        int len = end - start;
         if (len == 0 || suffixes.length == 0) {
             return null;
         }
@@ -78,7 +81,7 @@ public final class TextUtils {
             }
             boolean matched = true;
             for (int i = 0; i < suffixLen; i++) {
-                if (text.charAt(len - suffixLen + i) != suffix.charAt(i)) {
+                if (text.charAt(end - suffixLen + i) != suffix.charAt(i)) {
                     matched = false;
                     break;
                 }
