@@ -247,14 +247,13 @@ public final class ResStringEncoder {
     }
 
     private static boolean isAmbiguousString(CharSequence text, int attrType) {
-        // Note: aapt2 ignores leading and trailing ASCII whitespace when it looks for a typed value.
-        // Character.isWhitespace would also skip wide spaces like U+3000, which aapt2 doesn't ignore.
+        // Note: aapt2 ignores leading and trailing spaces when it looks for a typed value.
         int start = 0;
         int end = text.length();
-        while (start < end && text.charAt(start) <= ' ') {
+        while (start < end && text.charAt(start) == ' ') {
             start++;
         }
-        while (end > start && text.charAt(end - 1) <= ' ') {
+        while (end > start && text.charAt(end - 1) == ' ') {
             end--;
         }
         if (start == end) {
